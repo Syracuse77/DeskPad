@@ -1,55 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by Syracuse77 for DeX Touch Pro. -->
+<!-- Modified for the DeX Touch Pro mouse validation build. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Required to trigger the haptic feedback vibrator on click/right-click gestures. -->
-    <uses-permission android:name="android.permission.VIBRATE" />
-
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.DeskPad">
-
-        <!-- Single-activity app; portrait-locked so the touchpad surface stays stable. -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:screenOrientation="portrait">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- Shizuku content provider: required by the Shizuku library to communicate with
-             the Shizuku daemon. It handles the binder handshake so our app can bind
-             MouseService as a shell-uid UserService without needing root. -->
+        <service android:name=".PadService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User enabled external Wacom touchscreen mouse gestures" />
+        </service>
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
-
-        <!-- Accessibility service used to dispatch touch gestures and detect text-field
-             focus on the external display. Gestures require BIND_ACCESSIBILITY_SERVICE;
-             configuration details are in res/xml/accessibility_service_config.xml. -->
-        <service
-            android:name=".TouchpadAccessibilityService"
-            android:exported="true"
-            android:label="@string/service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
-
     </application>
-
 </manifest>

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by Syracuse77 for DeX Touch Pro. -->
+<!-- Modified for the DeX Touch Pro mouse validation build. -->
 <resources>
-    <style name="Theme.DeskPad" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.DeskPad" parent="android:style/Theme.Material.NoActionBar" />
 </resources>

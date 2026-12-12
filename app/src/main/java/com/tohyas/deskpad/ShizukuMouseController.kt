@@ -1,3 +1,4 @@
+// Modified by Syracuse77 for DeX Touch Pro.
 // Copyright 2026 Paul Gratz
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,172 +15,99 @@
 //
 // Modifications Copyright 2026 Tohya Sugano.
 
+// Modified for DeX Touch Pro mouse validation.
+
 package com.tohyas.deskpad
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
-import android.view.MotionEvent
 import rikka.shizuku.Shizuku
 
-class ShizukuMouseController {
-
-    var isConnected = false
+class ShizukuMouseController(context: Context, private val onChange: () -> Unit, channel: String = "mouse") {
+    var service: IMouseService? = null
         private set
+    var error: String? = null
+        private set
+    private var bindRequested = false
 
-    private var service: IMouseService? = null
-    private var onStateChanged: (() -> Unit)? = null
-    private var lastMoveMs = 0L
-    private var pendingDx = 0f
-    private var pendingDy = 0f
-
-    private val userServiceArgs = Shizuku.UserServiceArgs(
-        ComponentName("com.tohyas.deskpad", MouseService::class.java.name)
-    )
-        .processNameSuffix("mouse")
+    private val args = Shizuku.UserServiceArgs(ComponentName(context, MouseService::class.java))
+        .processNameSuffix(channel)
+        .tag(channel)
         .daemon(false)
-        .version(21)  // bumped — stateful uinput keyboard Ctrl hold
+        .version(7)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = IMouseService.Stub.asInterface(binder)
-            isConnected = true
-            onStateChanged?.invoke()
+            if (service == null) bindRequested = false
+            onChange()
         }
+
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
-            isConnected = false
-            onStateChanged?.invoke()
+            bindRequested = false
+            onChange()
         }
     }
 
-    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, result ->
-        if (result == PackageManager.PERMISSION_GRANTED) bind()
-        onStateChanged?.invoke()
-    }
-
-    // Stores the state-change callback and registers the Shizuku permission result listener
-    // so bind() is called automatically if the user grants permission while the app is open.
-    fun init(onStateChanged: () -> Unit) {
-        this.onStateChanged = onStateChanged
-        Shizuku.addRequestPermissionResultListener(permissionListener)
-    }
-
-    // Unregisters the permission listener and unbinds (and destroys) the UserService.
-    fun destroy() {
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
+    private val binderReceived = Shizuku.OnBinderReceivedListener { onChange() }
+    private val binderDead = Shizuku.OnBinderDeadListener {
         unbind()
+        onChange()
     }
-
-    // Returns true if the Shizuku daemon is running and its binder is reachable.
-    fun hasShizuku(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-
-    // Returns true if Shizuku is running AND this app has been granted shell-uid permission.
-    fun hasPermission(): Boolean =
-        hasShizuku() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-
-    // Opens Shizuku's permission dialog if the daemon is running but permission hasn't been granted.
-    fun requestPermission() {
-        if (hasShizuku() && !hasPermission()) Shizuku.requestPermission(1001)
-    }
-
-    // Asks Shizuku to start MouseService as a shell-uid UserService and bind to it via
-    // the ServiceConnection. No-op if already connected or permission not granted.
-    fun bind() {
-        if (hasPermission() && !isConnected) {
-            Shizuku.bindUserService(userServiceArgs, connection)
+    private val permissionChanged = Shizuku.OnRequestPermissionResultListener { code, grant ->
+        if (code == 1001) {
+            if (grant == PackageManager.PERMISSION_GRANTED) connect()
+            else {
+                error = "Shizuku 授权被拒绝"
+                onChange()
+            }
         }
     }
 
-    // Sends destroy + unbind to Shizuku and clears the local service reference.
-    fun unbind() {
-        if (isConnected) runCatching { Shizuku.unbindUserService(userServiceArgs, connection, true) }
-        service = null
-        isConnected = false
+    fun register() {
+        Shizuku.addRequestPermissionResultListener(permissionChanged)
+        Shizuku.addBinderDeadListener(binderDead)
+        Shizuku.addBinderReceivedListenerSticky(binderReceived)
     }
 
-    // Forwards display id and pixel dimensions to MouseService so it can target
-    // cursor and key events at the correct display.
-    fun setDisplay(displayId: Int, width: Int, height: Int) {
-        runCatching { service?.setDisplay(displayId, width, height) }
-    }
-
-    // Rate-limits IPC to ~60 Hz but accumulates deltas so no motion is lost between
-    // allowed frames. Without accumulation, high-Hz touch input (90/120 Hz) would
-    // silently drop half the events, causing jitter on slow/precise movements.
-    fun moveMouse(dx: Float, dy: Float) {
-        pendingDx += dx
-        pendingDy += dy
-        val now = System.currentTimeMillis()
-        if (now - lastMoveMs < 16L) return
-        lastMoveMs = now
-        val sendX = pendingDx; val sendY = pendingDy
-        pendingDx = 0f; pendingDy = 0f
-        runCatching { service?.moveMouse(sendX, sendY) }
-    }
-
-    // Single left-click at the current cursor position.
-    fun click(x: Float, y: Float) {
-        runCatching { service?.click(x, y, MotionEvent.BUTTON_PRIMARY) }
-    }
-
-    // Single right-click at the current cursor position.
-    fun rightClick(x: Float, y: Float) {
-        runCatching { service?.click(x, y, MotionEvent.BUTTON_SECONDARY) }
-    }
-
-    // Two left-clicks separated by a 120 ms sleep to satisfy double-click timing thresholds.
-    fun doubleClick(x: Float, y: Float) {
+    fun connect() {
+        error = null
         runCatching {
-            service?.click(x, y, MotionEvent.BUTTON_PRIMARY)
-            Thread.sleep(120)
-            service?.click(x, y, MotionEvent.BUTTON_PRIMARY)
+            when {
+                !Shizuku.pingBinder() -> error = "请先启动 Shizuku"
+                Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED -> Shizuku.requestPermission(1001)
+                !bindRequested -> {
+                    Shizuku.bindUserService(args, connection)
+                    bindRequested = true
+                }
+            }
+        }.onFailure { error = it.toString() }
+        onChange()
+    }
+
+    fun status(): String = error ?: runCatching {
+        when {
+            service != null -> "Shizuku 已连接 · UID ${Shizuku.getUid()}"
+            !Shizuku.pingBinder() -> "Shizuku 未运行"
+            bindRequested -> "正在连接 Shizuku 用户服务"
+            else -> "Shizuku 已运行 · 点「连接 Shizuku」"
         }
+    }.getOrDefault("Shizuku 连接已断开")
+
+    private fun unbind() {
+        if (bindRequested) runCatching { Shizuku.unbindUserService(args, connection, true) }
+        service = null
+        bindRequested = false
     }
 
-    // Forwards scroll deltas (finger pixels) to MouseService for wheel-detent conversion.
-    fun scroll(dx: Float, dy: Float) {
-        runCatching { service?.scroll(dx, dy) }
-    }
-
-    // Injects an Android keycode (e.g. KEYCODE_BACK) targeted at the external display.
-    fun pressKey(linuxKeyCode: Int) {
-        runCatching { service?.pressKey(linuxKeyCode) }
-    }
-
-    // Converts a text string to KeyEvents and injects them to the external display.
-    fun typeText(text: String) {
-        runCatching { service?.typeText(text) }
-    }
-
-    // Sets the system font_scale via shell `settings put`, clamped 0.85–1.5.
-    fun setFontScale(scale: Float) {
-        runCatching { service?.setFontScale(scale) }
-    }
-
-    // Presses BTN_LEFT without releasing — call moveMouse while held for click-drag selection.
-    fun mouseDown() { runCatching { service?.mouseDown() } }
-    // Releases BTN_LEFT pressed by mouseDown().
-    fun mouseUp()   { runCatching { service?.mouseUp() } }
-
-    // Injects Ctrl+keycode (e.g. KEYCODE_C for Copy) without moving the cursor.
-    fun pressKeyWithCtrl(keycode: Int) { runCatching { service?.pressKeyWithCtrl(keycode) } }
-
-    // Injects a Ctrl+scroll MotionEvent for content-level zoom in Chrome/WebView apps.
-    fun ctrlScroll(amount: Float) { runCatching { service?.ctrlScroll(amount) } }
-
-    // Sends one Linux key through the DeskPad uinput keyboard device.
-    fun pressHardwareKey(linuxKeyCode: Int, withShift: Boolean = false, withCtrl: Boolean = false): Boolean =
-        runCatching { service?.pressHardwareKey(linuxKeyCode, withShift, withCtrl) == true }.getOrDefault(false)
-
-    // Holds or releases KEY_LEFTSHIFT on the DeskPad uinput keyboard device.
-    fun setKeyboardShiftDown(down: Boolean) {
-        runCatching { service?.setKeyboardShiftDown(down) }
-    }
-
-    // Holds or releases KEY_LEFTCTRL on the DeskPad uinput keyboard device.
-    fun setKeyboardCtrlDown(down: Boolean) {
-        runCatching { service?.setKeyboardCtrlDown(down) }
+    fun close() {
+        Shizuku.removeBinderReceivedListener(binderReceived)
+        Shizuku.removeBinderDeadListener(binderDead)
+        Shizuku.removeRequestPermissionResultListener(permissionChanged)
+        unbind()
     }
 }

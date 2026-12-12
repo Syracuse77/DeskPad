@@ -7,3 +7,15 @@ AR Touchpad is licensed under the Apache License, Version 2.0.
 Modifications for DeskPad, including rebranding, package/application ID updates,
 documentation, release workflow cleanup, and distribution-oriented refinements,
 are Copyright 2026 Tohya Sugano.
+
+AR Touchpad
+Copyright 2026 Paul Gratz
+https://github.com/pgratz1/AR-Touchpad
+
+DeX Touch Pro
+Modifications Copyright 2026 Syracuse77
+Based on DeskPad at d7efab18404428f21f08f224ff054931ca345017.
+https://github.com/tohyas/DeskPad
+
+Shizuku API by RikkaW is used under the MIT License.
+See Shizuku-API-LICENSE.txt.

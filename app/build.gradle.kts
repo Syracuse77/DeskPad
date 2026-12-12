@@ -1,78 +1,31 @@
-import java.util.Properties
-
+// Modified by Syracuse77 for DeX Touch Pro.
+// Modified for the DeX Touch Pro mouse validation build.
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
-}
-
-// Load signing credentials from local.properties (never committed to git).
-val localProps = Properties().also { props ->
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { props.load(it) }
 }
 
 android {
     namespace = "com.tohyas.deskpad"
     compileSdk = 35
-
-    signingConfigs {
-        create("release") {
-            storeFile = file(localProps.getProperty("KEYSTORE_PATH", "release.jks"))
-            storePassword = localProps.getProperty("KEYSTORE_PASSWORD", "")
-            keyAlias = localProps.getProperty("KEY_ALIAS", "deskpad")
-            keyPassword = localProps.getProperty("KEY_PASSWORD", "")
-        }
-    }
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.tohyas.deskpad"
-        // minSdk 34 (Android 14): required for WindowManager.currentWindowMetrics and
-        // the DisplayManager APIs used to detect external displays.
+        applicationId = "com.dextouchpro.mouseprobe"
         minSdk = 34
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.1.0-beta"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            // arm64-v8a only keeps the APK focused on modern external-display Android devices.
-            // Omitting x86/x86_64 keeps the APK small and avoids cross-compiling uinput_jni.
-            abiFilters += "arm64-v8a"
-        }
-    }
-
-    buildTypes {
-        release {
-            signingConfig = signingConfigs.getByName("release")
-            isMinifyEnabled = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
-        }
+        versionCode = 9
+        versionName = "0.4.1-probe"
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-
-    buildFeatures {
-        compose = true
-        // aidl: generates IMouseService Java stubs from IMouseService.aidl, used for
-        // IPC between the app process and the Shizuku UserService (MouseService).
-        aidl = true
-    }
-
-    lint {
-        // BlockedPrivateApi: we deliberately access InputManagerGlobal.injectInputEvent and
-        // InputEvent.setDisplayId via reflection, bypassed at runtime by HiddenApiBypass.
-        disable += "BlockedPrivateApi"
-    }
+    kotlinOptions { jvmTarget = "11" }
+    buildFeatures { aidl = true }
+    packaging { jniLibs.useLegacyPackaging = true }
 
     externalNativeBuild {
         cmake {
@@ -83,23 +36,6 @@ android {
 }
 
 dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.activity.compose)
-    implementation(platform(libs.androidx.compose.bom))
-    implementation(libs.androidx.ui)
-    implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
-    implementation(libs.androidx.material3)
-    implementation(libs.material)
-    // Shizuku: lets the app bind MouseService as a shell-uid UserService so it can
-    // access /dev/uinput and inject input events without root.
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
-    // HiddenApiBypass: allows reflection access to InputManagerGlobal.injectInputEvent
-    // and InputEvent.setDisplayId, which are restricted hidden APIs on Android 9+.
-    implementation(libs.hiddenapibypass)
-    debugImplementation(libs.androidx.ui.tooling)
-    debugImplementation(libs.androidx.ui.test.manifest)
 }

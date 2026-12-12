@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by Syracuse77 for DeX Touch Pro. -->
+<!-- Modified for the DeX Touch Pro mouse validation build. -->
 <resources>
-    <string name="app_name">DeskPad</string>
-    <string name="service_label">DeskPad Controller</string>
-    <string name="accessibility_service_description">Turns your phone into a touchpad and keyboard for controlling Android external displays and desktop mode.</string>
+    <string name="app_name">DeX Touch Pro</string>
 </resources>

@@ -1,3 +1,4 @@
+// Modified by Syracuse77 for DeX Touch Pro.
 // Copyright 2026 Paul Gratz
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,61 +15,30 @@
 //
 // Modifications Copyright 2026 Tohya Sugano.
 
+// Modified for DeX Touch Pro mouse validation.
+
 package com.tohyas.deskpad;
 
 interface IMouseService {
-    // Tells the service which display to target for cursor movement and key injection,
-    // and provides its pixel dimensions so the cursor can be clamped correctly.
-    void setDisplay(int displayId, int width, int height) = 1;
+    const int BACK = 1;
+    const int ALL_APPS = 2;
+    const int HOME = 3;
+    const int RECENTS = 4;
+    const int PREVIOUS_APP = 5;
+    const int NEXT_APP = 6;
+    const int FORWARD = 7;
+    const int RESET_ZOOM = 8;
 
-    // Moves the virtual mouse by (dx, dy) pixels relative to its current position.
-    // Sub-pixel remainders are accumulated across calls so slow movements don't stall.
-    void moveMouse(float dx, float dy) = 2;
-
-    // Presses and releases a mouse button at the current cursor position.
-    // button: MotionEvent.BUTTON_PRIMARY (left) or BUTTON_SECONDARY (right).
-    void click(float x, float y, int button) = 3;
-
-    // Scrolls the content under the cursor by (dx, dy) finger-pixel deltas.
-    // dy is converted to REL_WHEEL detents; dx is converted to REL_HWHEEL detents.
-    void scroll(float dx, float dy) = 4;
-
-    // Injects a key press+release for the given Android keycode (e.g. KEYCODE_BACK = 4)
-    // targeted at the focused window on the configured display via InputManagerGlobal.
-    void pressKey(int androidKeycode) = 5;
-
-    // Converts a text string to KeyEvents via KeyCharacterMap and injects them
-    // to the focused window on the configured display.
-    void typeText(String text) = 6;
-
-    // Writes the system font_scale setting (clamped 0.85–1.5) via `settings put system`.
-    // Shell uid has permission to write system settings without root.
-    void setFontScale(float scale) = 7;
-
-    // Presses BTN_LEFT without releasing — used to begin a click-drag (text selection).
-    void mouseDown() = 8;
-    // Releases BTN_LEFT — used to end a click-drag (text selection).
-    void mouseUp() = 9;
-
-    // Injects Ctrl+keycode (Android keycode) via InputManagerGlobal — used for Copy/Cut/Paste/SelectAll
-    // after a text selection drag without moving the cursor.
-    void pressKeyWithCtrl(int keycode) = 10;
-
-    // Injects a Ctrl+scroll MotionEvent at the current cursor position so Chrome and
-    // WebView-based apps zoom their content without changing the system font scale.
-    // amount: AXIS_VSCROLL value (positive = zoom in, negative = zoom out).
-    void ctrlScroll(float amount) = 11;
-
-    // Sends a Linux EV_KEY press+release through the DeskPad uinput keyboard device.
-    // Returns false if the keyboard device could not be created or the write failed.
-    boolean pressHardwareKey(int linuxKeyCode, boolean withShift, boolean withCtrl) = 12;
-
-    // Physically holds or releases KEY_LEFTSHIFT on the virtual uinput keyboard.
-    void setKeyboardShiftDown(boolean down) = 13;
-
-    // Physically holds or releases KEY_LEFTCTRL on the virtual uinput keyboard.
-    void setKeyboardCtrlDown(boolean down) = 14;
-
-    // Closes the uinput file descriptor and marks the device not ready.
+    @nullable String startMouse(boolean uhid) = 1;
+    int moveMouse(int dx, int dy) = 2;
+    int click(boolean right) = 3;
+    String associateDisplay(int displayId) = 4;
+    void stopMouse() = 5;
+    int setLeftButtonDown(boolean down) = 6;
+    int scrollMouse(int horizontal, int vertical) = 7;
+    int zoom(int steps) = 8;
+    int navigate(int action) = 9;
+    @nullable String runPad(int target, IBinder owner, boolean direct) = 10;
+    boolean padReady() = 11;
     void destroy() = 16777114;
 }
