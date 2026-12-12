@@ -85,13 +85,18 @@ internal class ExternalPad(private val mouse: MouseService, private val direct: 
         if (direct && action != TouchAction.BACK && action != TouchAction.FORWARD &&
             action != TouchAction.HOME && action != TouchAction.RECENTS &&
             action != TouchAction.PREVIOUS_APP && action != TouchAction.NEXT_APP &&
-            action != TouchAction.ALL_APPS && action != TouchAction.ZOOM_IN && action != TouchAction.ZOOM_OUT) return
+            action != TouchAction.ALL_APPS && action != TouchAction.ZOOM_IN && action != TouchAction.ZOOM_OUT &&
+            action != TouchAction.CLOSE_ALL && action != TouchAction.SLEEP && action != TouchAction.CLOSE_WINDOW && action != TouchAction.MINIMIZE_WINDOW) return
         val result = when (action) {
             TouchAction.LEFT_CLICK -> mouse.click(false)
             TouchAction.RIGHT_CLICK -> mouse.click(true)
             TouchAction.LEFT_DOWN -> mouse.setLeftButtonDown(true)
             TouchAction.FINISH_HOLD, TouchAction.LEFT_UP -> mouse.setLeftButtonDown(false)
             TouchAction.BACK -> mouse.navigate(IMouseService.BACK)
+            TouchAction.CLOSE_ALL -> if (direct) mouse.closeAllWindows() else return
+            TouchAction.SLEEP -> if (direct) mouse.sleepDevice() else return
+            TouchAction.CLOSE_WINDOW -> mouse.windowAction(close = true)
+            TouchAction.MINIMIZE_WINDOW -> mouse.windowAction(close = false)
             TouchAction.FORWARD -> mouse.navigate(IMouseService.FORWARD)
             TouchAction.ZOOM_IN -> mouse.zoom(1)
             TouchAction.ZOOM_OUT -> mouse.zoom(-1)

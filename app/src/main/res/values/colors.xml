@@ -1,4 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified for DeX Touch Pro 0.4.2 UI redesign. -->
 <resources>
     <color name="ic_launcher_background">#000000</color>
+
+    <!-- Obsidian Glass & Electric Cobalt Surfaces -->
+    <color name="bg_canvas">#0B0E14</color>
+    <color name="bg_surface">#131822</color>
+    <color name="bg_surface_elevated">#181F2D</color>
+    <color name="bg_surface_tonal">#1B2333</color>
+    <color name="bg_terminal">#080B11</color>
+    <color name="bg_dialog">#141B28</color>
+    <color name="bg_touchpad">#131B2A</color>
+
+    <!-- Strokes & Dividers -->
+    <color name="stroke_subtle">#222C3E</color>
+    <color name="stroke_strong">#2D3A52</color>
+    <color name="stroke_cobalt">#2A4C86</color>
+    <color name="stroke_emerald">#1A6E56</color>
+    <color name="stroke_cyan">#1F6B96</color>
+    <color name="stroke_amber">#825A16</color>
+    <color name="stroke_coral">#872633</color>
+
+    <!-- Typography -->
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#CBD5E1</color>
+    <color name="text_muted">#94A3B8</color>
+    <color name="text_dim">#64748B</color>
+    <color name="text_disabled">#475569</color>
+
+    <!-- Semantic Accents -->
+    <color name="accent_cobalt">#3B82F6</color>
+    <color name="accent_cobalt_dark">#2563EB</color>
+    <color name="accent_cobalt_soft">#162B4E</color>
+    <color name="accent_cobalt_text">#93C5FD</color>
+
+    <color name="state_direct">#10B981</color>
+    <color name="state_direct_soft">#0E3128</color>
+    <color name="state_direct_text">#6EE7B7</color>
+
+    <color name="state_touchpad">#38BDF8</color>
+    <color name="state_touchpad_soft">#0D2D42</color>
+    <color name="state_touchpad_text">#7DD3FC</color>
+
+    <color name="state_warning">#F59E0B</color>
+    <color name="state_warning_soft">#291F0F</color>
+    <color name="state_warning_text">#FCD34D</color>
+
+    <color name="state_danger">#EF4444</color>
+    <color name="state_danger_dark">#DC2626</color>
+    <color name="state_danger_soft">#28141A</color>
+    <color name="state_danger_text">#FCA5A5</color>
 </resources>

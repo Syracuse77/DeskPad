@@ -15,14 +15,15 @@
 //
 // Modifications Copyright 2026 Tohya Sugano.
 
-// Modified for DeX Touch Pro mouse validation.
+// Modified for DeX Touch Pro mouse validation and 0.4.2 UI redesign.
 
 package com.tohyas.deskpad
 
 import android.app.Activity
-import android.content.Intent
-import android.widget.Toast
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Bundle
@@ -32,17 +33,13 @@ import android.os.SystemClock
 import android.system.Os
 import android.util.Log
 import android.view.Display
-import android.view.Gravity
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -53,11 +50,8 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     private lateinit var controller: ShizukuMouseController
     private lateinit var displayManager: DisplayManager
     private lateinit var inputManager: InputManager
+    private lateinit var ui: DeskPadUi
     private lateinit var diagnosis: TextView
-    private lateinit var pad: TextView
-    private lateinit var left: Button
-    private lateinit var right: Button
-    private lateinit var drag: Button
     private lateinit var gestures: TouchpadGestures
     private var deviceName: String? = null
     private var mouseDeviceId: Int? = null
@@ -77,6 +71,15 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     private val holdTimeout = ViewConfiguration.getLongPressTimeout().toLong()
     private val recognizeHold = Runnable { gestures.longPress() }
     private val releaseSelection = Runnable { releaseGestureHold() }
+    private var visible = false
+    private val pollStartingStatus = object : Runnable {
+        override fun run() {
+            if (!visible) return
+            if (!PadService.running || PadService.status != renderedPadStatus) refresh()
+            else handler.postDelayed(this, 500)
+        }
+    }
+    private var renderedPadStatus = ""
     @Volatile private var generation = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,94 +92,66 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             ::move, ::performGesture
         )
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(16))
-        }
-        val page = ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
-        }
-        content.addView(TextView(this).apply {
-            text = "DeX Touch Pro · 右键验证"
-            textSize = 23f
-        })
-        content.addView(button("连接 Shizuku") { controller.connect() })
-        content.addView(button("开启原生直触增强（实验）") { enablePad(true) })
-        content.addView(button("查看手势说明") {
-            AlertDialog.Builder(this).setTitle("外屏和触控区手势")
-                .setMessage("""
-                    原生直触增强：单指长按图标显示系统菜单，拖动可移动图标。双指静止按住约 0.8 秒，全部松开后在两指中点发送右键。双指缩放由系统处理。三指和四指手势见下方。
-
-                    触控板模式：单指滑动移动光标，轻点左键，长按后移动拖动。
-
-                    双指轻点右键，同向滑动滚动，张开放大，捏合缩小。双指静止按住约 0.8 秒再松开，恢复默认缩放。
-
-                    三指轻点返回，上滑最近应用，下滑主屏，左右滑切换应用。
-
-                    四指轻点应用列表，右滑返回，左滑前进，上滑放大一级，下滑缩小一级。
-
-                    缩放和前进需要当前应用支持相应快捷键。
-                """.trimIndent()).setPositiveButton("知道了", null).show()
-        })
-        content.addView(row(
-            button("开启外屏触控板") { enablePad(false) },
-            button("恢复原生触摸") {
+        ui = DeskPadUi(
+            activity = this,
+            onConnectShizuku = { controller.connect() },
+            onEnableDirect = { enablePad(true) },
+            onEnableTouchpad = { enablePad(false) },
+            onRestoreTouch = {
                 stopService(Intent(this, PadService::class.java))
                 handler.postDelayed(::refresh, 300)
-            }
-        ))
-        content.addView(row(
-            button("启动 uinput") { selectDisplay(false) },
-            button("启动 UHID") { selectDisplay(true) }
-        ))
-        pad = TextView(this).apply {
-            gravity = Gravity.CENTER
-            textSize = 18f
-            text = "触控区\n单指移动 · 双指滚动"
-            setBackgroundColor(0xff243748.toInt())
-            setOnTouchListener { view, event -> trackFinger(view, event) }
+            },
+            onStartUinput = { selectDisplay(false) },
+            onStartUhid = { selectDisplay(true) },
+            onStopVirtualMouse = { stop() },
+            onLeftClick = { click(false) },
+            onRightClick = { click(true) },
+            onToggleDrag = { toggleLeftHold() },
+            onRefresh = { refresh() },
+            onCopyDiagnosis = { copyDiagnosis() },
+            onPadTouch = { view, event -> trackFinger(view, event) }
+        )
+
+        diagnosis = ui.diagnosisView
+
+        if (savedInstanceState != null) {
+            ui.restoreState(
+                expanded = savedInstanceState.getBoolean(KEY_ADV_EXPANDED, false),
+                tabDirect = savedInstanceState.getBoolean(KEY_GESTURE_DIRECT, true)
+            )
         }
-        content.addView(pad, LinearLayout.LayoutParams(-1, dp(148)))
-        left = button("左键") { click(false) }
-        right = button("右键") { click(true) }
-        content.addView(row(left, right))
-        drag = button("按住左键拖动") { toggleLeftHold() }
-        content.addView(drag, LinearLayout.LayoutParams(-1, -2))
-        content.addView(row(button("停止虚拟鼠标") { stop() }, button("刷新诊断") { refresh() }))
-        diagnosis = TextView(this).apply {
-            setTextIsSelectable(true)
-            textSize = 14f
-        }
-        content.addView(diagnosis)
-        window.setDecorFitsSystemWindows(false)
-        page.setOnApplyWindowInsetsListener { _, insets ->
-            val edges = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            page.setPadding(edges.left, edges.top, edges.right, edges.bottom)
-            insets
-        }
-        setContentView(page)
+
+        setContentView(ui.rootScroll)
         controller.register()
         displayManager.registerDisplayListener(this, handler)
         inputManager.registerInputDeviceListener(this, handler)
         refresh()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_ADV_EXPANDED, ui.advancedExpanded)
+        outState.putBoolean(KEY_GESTURE_DIRECT, ui.gestureTabDirect)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        visible = true
+        refresh()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
-
-    private fun button(label: String, action: () -> Unit): Button = Button(this).apply {
-        text = label
-        setOnClickListener { action() }
-    }
-
-    private fun row(vararg buttons: Button) = LinearLayout(this).apply {
-        buttons.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-    }
 
     private fun externalDisplays() = displayManager.displays.filter { it.displayId != Display.DEFAULT_DISPLAY }
 
     private fun displayLabel(display: Display) =
         "ID ${display.displayId} · ${display.name} · ${display.mode.physicalWidth}×${display.mode.physicalHeight}"
+
+    private fun copyDiagnosis() {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("DeX Touch Pro 诊断", diagnosis.text))
+        Toast.makeText(this, getString(R.string.diagnosis_copied), Toast.LENGTH_SHORT).show()
+    }
 
     private fun enablePad(direct: Boolean) {
         val target = externalDisplays().singleOrNull()
@@ -194,16 +169,16 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), if (direct) 43 else 42)
             return
         }
-        AlertDialog.Builder(this).setTitle(if (direct) "开启原生直触增强？" else "将 Wacom 外屏切为触控板？")
-            .setMessage(if (direct) "适配 Wacom 横屏 1920×1200。单指长按和拖动由系统处理。桌面空白处双指按住约 0.8 秒再松开，在两指中点触发右键。"
-                else "手指滑动控制光标，双指轻点右键。切换后外屏手指直触暂停，从通知栏或本页恢复。请先将手指移开外屏。")
-            .setNegativeButton("取消", null)
-            .setPositiveButton("开启") { _, _ ->
-                stop()
-                startForegroundService(Intent(this, PadService::class.java)
-                    .putExtra("display", target!!.displayId).putExtra("direct", direct))
-                moveTaskToBack(true)
-            }.show()
+        ui.showEnableConfirmDialog(direct) {
+            stop()
+            startForegroundService(
+                Intent(this, PadService::class.java)
+                    .putExtra("display", target!!.displayId)
+                    .putExtra("direct", direct)
+            )
+            handler.postDelayed(::refresh, 200)
+            moveTaskToBack(true)
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, grants: IntArray) {
@@ -285,8 +260,36 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             .firstOrNull { it.name == name && it.supportsSource(InputDevice.SOURCE_MOUSE) }
     }
 
+    private fun resolveControlState(
+        shizukuStatus: String,
+        external: List<Display>,
+        padRunning: Boolean,
+        padStatus: String
+    ): AppControlState {
+        if (padRunning) {
+            return when {
+                padStatus.startsWith("原生直触增强") -> AppControlState.DIRECT_ACTIVE
+                padStatus.startsWith("外屏手势已开启") -> AppControlState.TOUCHPAD_ACTIVE
+                else -> AppControlState.SERVICE_STARTING
+            }
+        }
+        if (controller.service == null) {
+            return when {
+                shizukuStatus.contains("正在连接") -> AppControlState.SHIZUKU_CONNECTING
+                shizukuStatus.contains("未运行") || shizukuStatus.contains("请先启动") -> AppControlState.SHIZUKU_NOT_RUNNING
+                else -> AppControlState.SHIZUKU_NEED_AUTH
+            }
+        }
+        return when (external.size) {
+            0 -> AppControlState.NO_EXTERNAL_DISPLAY
+            1 -> AppControlState.READY
+            else -> AppControlState.MULTI_EXTERNAL_DISPLAY
+        }
+    }
+
     private fun refresh() {
         if (isDestroyed) return
+        handler.removeCallbacks(pollStartingStatus)
         if (controller.service == null && (deviceName != null || changing)) {
             nextGeneration()
             deviceName = null
@@ -298,18 +301,38 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         val currentMouse = registeredMouse()
         mouseDeviceId = currentMouse?.id
         val enabled = currentMouse != null && targetDisplay != null && !changing
-        left.isEnabled = enabled && !leftButtonHeld && !changingLeftButton && !gestureLeftHeld
-        right.isEnabled = enabled
-        drag.isEnabled = enabled && !changingLeftButton && !gestureLeftHeld
-        drag.text = when {
+        val leftEnabled = enabled && !leftButtonHeld && !changingLeftButton && !gestureLeftHeld
+        val rightEnabled = enabled
+        val dragEnabled = enabled && !changingLeftButton && !gestureLeftHeld
+        val dragText = when {
             changingLeftButton -> "正在切换左键"
             leftButtonHeld -> "释放左键"
             else -> "按住左键拖动"
         }
-        pad.isEnabled = enabled
+
         // As in DeskPad, keep the phone controller from taking focus away from DeX.
         if (enabled && display?.displayId == Display.DEFAULT_DISPLAY) window.addFlags(FLAG_NOT_FOCUSABLE)
         else window.clearFlags(FLAG_NOT_FOCUSABLE)
+
+        val external = externalDisplays()
+        val shizukuStatus = controller.status()
+        val padRunning = PadService.running
+        val padStatus = PadService.status
+        val controlState = resolveControlState(shizukuStatus, external, padRunning, padStatus)
+
+        renderedPadStatus = padStatus
+        if (visible && padRunning) {
+            handler.postDelayed(pollStartingStatus, 350)
+        }
+
+        val padAlert = if (!padRunning && !padStatus.startsWith("原生直触增强") &&
+            !padStatus.startsWith("外屏手势已开启") && padStatus.isNotBlank() &&
+            padStatus != "外屏原生触摸" && padStatus != "已停止外屏手势"
+        ) {
+            padStatus
+        } else {
+            null
+        }
 
         val displays = displayManager.displays.joinToString("\n", transform = ::displayLabel)
         val pointingDevices = inputManager.inputDeviceIds.asSequence().mapNotNull { inputManager.getInputDevice(it) }
@@ -320,12 +343,46 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             deviceName != null -> "等待 Android 枚举虚拟鼠标"
             else -> ""
         }
-        diagnosis.text = listOf(
-            controller.status(), backendMessage, registration,
+        val manualStatus = when {
+            currentMouse != null -> "已识别 · ID ${currentMouse.id}"
+            changing -> "正在创建…"
+            deviceName != null -> "等待系统枚举…"
+            else -> "未启动"
+        }
+        val diagnosisText = listOf(
+            "后台外屏服务 · ${if (padRunning) "运行中" else "未运行"} · $padStatus",
+            shizukuStatus,
+            backendMessage,
+            registration,
             targetDisplay?.let { "测试目标 · 外屏 ID $it" }.orEmpty(),
-            routeMessage, eventMessage, "显示器\n$displays",
+            routeMessage,
+            eventMessage,
+            "显示器\n$displays",
             "鼠标和触摸设备\n${pointingDevices.ifEmpty { "未枚举" }}"
         ).filter { it.isNotBlank() }.joinToString("\n\n")
+
+        ui.render(
+            UiSnapshot(
+                controlState = controlState,
+                shizukuConnected = controller.service != null,
+                shizukuStatusText = shizukuStatus,
+                shizukuError = controller.error,
+                externalDisplays = external,
+                primaryDisplayLabel = external.singleOrNull()?.let(::displayLabel),
+                padRunning = padRunning,
+                padStatusText = padStatus,
+                padAlertMessage = padAlert,
+                manualMouseEnabled = enabled,
+                manualMouseStatus = manualStatus,
+                manualMouseDeviceName = deviceName,
+                leftEnabled = leftEnabled,
+                rightEnabled = rightEnabled,
+                dragEnabled = dragEnabled,
+                dragLabel = dragText,
+                dragHeld = leftButtonHeld,
+                diagnosisText = diagnosisText
+            )
+        )
     }
 
     private fun click(rightButton: Boolean) {
@@ -456,6 +513,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 scheduleSelectionRelease()
             }
             TouchAction.BACK -> navigate("返回", IMouseService.BACK)
+            TouchAction.CLOSE_WINDOW, TouchAction.MINIMIZE_WINDOW, TouchAction.CLOSE_ALL, TouchAction.SLEEP -> Unit
             TouchAction.FORWARD -> navigate("前进", IMouseService.FORWARD)
             TouchAction.RESET_ZOOM -> navigate("恢复默认缩放", IMouseService.RESET_ZOOM)
             TouchAction.ZOOM_IN -> sendButton("放大", stopOnError = false) { it.zoom(1) }
@@ -567,16 +625,24 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     override fun onInputDeviceRemoved(deviceId: Int) = refresh()
 
     override fun onStop() {
+        visible = false
         super.onStop()
+        handler.removeCallbacks(pollStartingStatus)
         if (deviceName != null || changing) stop()
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(pollStartingStatus)
         nextGeneration()
         inputManager.unregisterInputDeviceListener(this)
         displayManager.unregisterDisplayListener(this)
         commands.shutdownNow()
         controller.close()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val KEY_ADV_EXPANDED = "adv_expanded"
+        private const val KEY_GESTURE_DIRECT = "gesture_direct"
     }
 }

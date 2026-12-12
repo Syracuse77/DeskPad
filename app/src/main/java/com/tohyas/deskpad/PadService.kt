@@ -92,7 +92,7 @@ class PadService : Service(), DisplayManager.DisplayListener {
         if (closed) return
         if (runCatching { controller.service?.padReady() }.getOrNull() == true) {
             active = true
-            show(if (direct) "原生直触增强 · 双指按住 0.8 秒松开右键" else "外屏手势已开启 · 双指轻点右键")
+            show(if (direct) "原生直触增强 · 双指按住 0.5 秒松开右键" else "外屏手势已开启 · 双指轻点右键")
             Toast.makeText(this, status, Toast.LENGTH_SHORT).show()
             Log.i("DeXTouchPro", "External pad ready display=$target")
         } else handler.postDelayed(::checkReady, 250)

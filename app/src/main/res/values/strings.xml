@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Syracuse77 for DeX Touch Pro. -->
-<!-- Modified for the DeX Touch Pro mouse validation build. -->
+<!-- Modified for DeX Touch Pro 0.4.2 UI redesign. -->
 <resources>
     <string name="app_name">DeX Touch Pro</string>
+    <string name="action_gesture_guide">手势说明</string>
+    <string name="action_connect_shizuku">连接 Shizuku</string>
+    <string name="action_enable_direct">开启原生直触增强</string>
+    <string name="action_enable_touchpad">开启外屏触控板</string>
+    <string name="action_restore_touch">恢复原生触摸</string>
+    <string name="action_copy_diagnosis">复制诊断</string>
+    <string name="action_refresh">刷新</string>
+    <string name="diagnosis_copied">已复制诊断信息到剪贴板</string>
 </resources>

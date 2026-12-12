@@ -37,7 +37,7 @@ class ShizukuMouseController(context: Context, private val onChange: () -> Unit,
         .processNameSuffix(channel)
         .tag(channel)
         .daemon(false)
-        .version(7)
+        .version(9)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {

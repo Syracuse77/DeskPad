@@ -1,6 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Modified by Syracuse77 for DeX Touch Pro. -->
-<!-- Modified for the DeX Touch Pro mouse validation build. -->
+<!-- Modified for DeX Touch Pro 0.4.2 UI redesign. -->
 <resources>
-    <style name="Theme.DeskPad" parent="android:style/Theme.Material.NoActionBar" />
+    <style name="Theme.DeskPad" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg_canvas</item>
+        <item name="android:colorBackground">@color/bg_canvas</item>
+        <item name="android:colorPrimary">@color/accent_cobalt</item>
+        <item name="android:colorPrimaryDark">@color/bg_canvas</item>
+        <item name="android:colorAccent">@color/accent_cobalt</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_muted</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:alertDialogTheme">@style/Theme.DeskPad.Dialog</item>
+    </style>
+
+    <style name="Theme.DeskPad.Dialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent_cobalt</item>
+        <item name="android:colorBackground">@color/bg_dialog</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
 </resources>

@@ -120,6 +120,72 @@ class MouseService(private val context: Context) : IMouseService.Stub() {
         else -> -22
     }
 
+    @Synchronized
+    fun windowAction(close: Boolean): Int {
+        if (displayId <= 0 || pad?.stopped != false) return -19
+        return runCatching {
+            val atm = Class.forName("android.app.ActivityTaskManager")
+            val manager = atm.getMethod("getInstance").invoke(null)
+            val tasks = atm.getMethod("getTasks", Integer.TYPE, java.lang.Boolean.TYPE,
+                java.lang.Boolean.TYPE, Integer.TYPE).invoke(manager, 1, false, true, displayId) as List<*>
+            val task = tasks.firstOrNull() as? android.app.ActivityManager.RunningTaskInfo ?: return -19
+            if (!task.javaClass.getField("isFocused").getBoolean(task) ||
+                task.javaClass.getField("displayId").getInt(task) != displayId ||
+                task.topActivity?.packageName in listOf(null, "com.sec.android.app.launcher", "com.android.systemui")) return -19
+            if (close) return pressKeys(KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_F4)
+            val am = android.app.ActivityManager::class.java.getMethod("getService").invoke(null)
+            val moved = Class.forName("android.app.IActivityManager")
+                .getMethod("moveTaskToBack", Integer.TYPE, java.lang.Boolean.TYPE)
+                .invoke(am, task.taskId, true)
+            if (moved == true) 0 else -13
+        }.getOrElse {
+            Log.w("DeXTouchPro", "DeX window command failed", it)
+            -95
+        }
+    }
+
+    @Synchronized
+    fun sleepDevice(): Int {
+        if (displayId <= 0 || pad?.stopped != false) return -19
+        return pressKeys(KeyEvent.KEYCODE_SLEEP)
+    }
+
+    @Synchronized
+    fun closeAllWindows(): Int {
+        val target = displayId
+        if (target <= 0 || pad?.stopped != false) return -19
+        return runCatching {
+            val atm = Class.forName("android.app.ActivityTaskManager")
+            val manager = atm.getMethod("getInstance").invoke(null)
+            val query = atm.getMethod("getTasks", Integer.TYPE, java.lang.Boolean.TYPE,
+                java.lang.Boolean.TYPE, Integer.TYPE)
+            val user = android.app.ActivityManager::class.java.getMethod("getCurrentUser").invoke(null) as Int
+            val service = atm.getMethod("getService").invoke(null)
+            val remove = Class.forName("android.app.IActivityTaskManager").getMethod("removeTask", Integer.TYPE)
+            // Only standard tasks on this display. Never clear global recents or force-stop packages.
+            fun targets() = (query.invoke(manager, 256, false, true, target) as List<*>)
+                .filterIsInstance<android.app.ActivityManager.RunningTaskInfo>()
+                .filter { t ->
+                    t.taskId > 0 && t.javaClass.getField("displayId").getInt(t) == target &&
+                        t.javaClass.getField("userId").getInt(t) == user &&
+                        t.javaClass.getMethod("getActivityType").invoke(t) == 1 &&
+                        t.topActivity?.packageName !in listOf(null, "com.sec.android.app.launcher",
+                            "com.android.systemui", "com.sec.android.app.desktoplauncher")
+                }.map { it.taskId }.distinct()
+            val ids = targets()
+            var failures = 0
+            for (id in ids) {
+                if (pad?.stopped != false || displayId != target) return -19
+                if (id in targets() && remove.invoke(service, id) != true) failures++
+            }
+            Log.i("DeXTouchPro", "Close all display=$target candidates=${ids.size} failed=$failures")
+            if (failures == 0) 0 else -13
+        }.getOrElse {
+            Log.w("DeXTouchPro", "Close all DeX windows failed", it)
+            -95
+        }
+    }
+
     private fun pressKeys(vararg keys: Int): Int {
         if (displayId <= 0) return -19
         return runCatching {

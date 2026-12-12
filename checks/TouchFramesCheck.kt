@@ -22,7 +22,7 @@ fun main() {
         for (i in 0 until count) contact(i, true)
         for (i in 0 until count) contact(i, false)
     }
-    check(actions == listOf(TouchAction.LEFT_CLICK, TouchAction.RIGHT_CLICK, TouchAction.BACK, TouchAction.ALL_APPS))
+    check(actions == listOf(TouchAction.LEFT_CLICK, TouchAction.BACK, TouchAction.ALL_APPS, TouchAction.ALL_APPS))
     contact(0, true)
     abs(53, 1400)
     sync()
@@ -47,7 +47,7 @@ fun main() {
     abs(53, 9192)
     abs(54, 4800)
     sync()
-    liftAt(860)
+    liftAt(560)
     check(clicks.isEmpty())
     abs(47, 0)
     liftAt(900)
@@ -62,6 +62,34 @@ fun main() {
     abs(47, 0)
     liftAt(900)
     check(clicks.size == 1)
+    val base = List(4) { TouchPoint(it, it * 60f, 300f) }
+    fun swipe(count: Int, dx: Float, dy: Float, expected: TouchAction?) {
+        actions.clear()
+        gestures.begin(base.take(count), 0, false)
+        val moved = base.take(count).map { it.copy(x = it.x + dx, y = it.y + dy) }
+        repeat(2) { gestures.moved(moved) }
+        check(actions.isEmpty())
+        gestures.fingersChanged(moved.take(1), 220)
+        gestures.finish(moved.take(1), 260)
+        check(actions == listOfNotNull(expected)) { "$count $dx $dy $actions" }
+    }
+    swipe(2, 0f, -70f, TouchAction.RECENTS)
+    swipe(2, 0f, 70f, TouchAction.HOME)
+    swipe(2, -70f, 0f, TouchAction.MINIMIZE_WINDOW)
+    swipe(2, 70f, 0f, TouchAction.CLOSE_WINDOW)
+    swipe(3, 70f, 0f, TouchAction.SLEEP)
+    swipe(3, -70f, 0f, TouchAction.CLOSE_ALL)
+    swipe(3, 0f, -70f, TouchAction.RECENTS)
+    swipe(3, 0f, 70f, TouchAction.HOME)
+    swipe(3, -30f, 0f, null)
+    swipe(3, -70f, 65f, null)
+    swipe(3, 70f, 65f, null)
+    gestures.begin(base.take(2), 0, false)
+    gestures.moved(listOf(base[0], base[1].copy(x = 200f)))
+    gestures.finish(base.take(2), 650)
+    gestures.begin(base.take(2), 0, false)
+    gestures.finish(base.take(2), 499)
+    check(actions.isEmpty() && clicks.size == 1)
     check(runCatching { frames.event(0, 3, 0, 99) }.isFailure)
     println("Type B contact, staggered lift, motion and lost frame checks passed")
 }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.dextouchpro.mouseprobe"
         minSdk = 34
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.4.1-probe"
+        versionCode = 12
+        versionName = "0.4.4-probe"
         ndk { abiFilters += "arm64-v8a" }
     }
 
